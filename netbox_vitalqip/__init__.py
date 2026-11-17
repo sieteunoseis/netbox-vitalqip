@@ -9,7 +9,7 @@ import logging
 
 from netbox.plugins import PluginConfig
 
-__version__ = "0.1.7"
+__version__ = "0.2.0"
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +18,7 @@ class VitalQIPConfig(PluginConfig):
     """Plugin configuration for NetBox VitalQIP integration."""
 
     name = "netbox_vitalqip"
-    verbose_name = "NetBox VitalQIP"
+    verbose_name = "VitalQIP"
     description = "Display VitalQIP IPAM data and import IP addresses"
     version = __version__
     author = "Jeremy Worden"
@@ -31,6 +31,8 @@ class VitalQIPConfig(PluginConfig):
 
     # Default configuration values
     default_settings = {
+        "top_level_menu": True,
+        "tab_weight": 9007,
         "qip_url": "",  # VitalQIP server URL (e.g., https://dhcp.example.com/api)
         "qip_username": "",  # QIP username
         "qip_password": "",  # QIP password
@@ -67,7 +69,7 @@ class VitalQIPConfig(PluginConfig):
             from netbox_endpoints.models import Endpoint
             from utilities.views import ViewTab, register_model_view
 
-            from .views import should_show_vitalqip_tab_endpoint
+            from .views import TAB_WEIGHT, should_show_vitalqip_tab_endpoint
 
             @register_model_view(Endpoint, name="vitalqip", path="vitalqip")
             class EndpointVitalQIPView(generic.ObjectView):
@@ -78,7 +80,7 @@ class VitalQIPConfig(PluginConfig):
 
                 tab = ViewTab(
                     label="VitalQIP",
-                    weight=9007,
+                    weight=TAB_WEIGHT,
                     permission="netbox_endpoints.view_endpoint",
                     hide_if_empty=False,
                     visible=should_show_vitalqip_tab_endpoint,

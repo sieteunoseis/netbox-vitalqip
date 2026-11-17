@@ -24,6 +24,9 @@ from .qip_client import get_client
 
 logger = logging.getLogger(__name__)
 
+# Tab order on object pages; override with PLUGINS_CONFIG["netbox_vitalqip"]["tab_weight"]
+TAB_WEIGHT = settings.PLUGINS_CONFIG.get("netbox_vitalqip", {}).get("tab_weight", 9007)
+
 # Check if netbox_endpoints plugin is installed
 try:
     from netbox_endpoints.models import Endpoint
@@ -89,7 +92,7 @@ class DeviceVitalQIPView(generic.ObjectView):
     template_name = "netbox_vitalqip/device_tab.html"
     tab = ViewTab(
         label="VitalQIP",
-        weight=9007,
+        weight=TAB_WEIGHT,
         permission="dcim.view_device",
         hide_if_empty=False,
     )
@@ -183,7 +186,7 @@ class VMVitalQIPView(generic.ObjectView):
     template_name = "netbox_vitalqip/vm_tab.html"
     tab = ViewTab(
         label="VitalQIP",
-        weight=9007,
+        weight=TAB_WEIGHT,
         permission="virtualization.view_virtualmachine",
         hide_if_empty=False,
     )

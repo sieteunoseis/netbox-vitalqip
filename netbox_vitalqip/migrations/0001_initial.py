@@ -14,9 +14,7 @@ class Migration(migrations.Migration):
             options={
                 "managed": False,
                 "default_permissions": (),
-                "permissions": (
-                    ("configure_vitalqip", "Can configure VitalQIP plugin settings"),
-                ),
+                "permissions": (("configure_vitalqip", "Can configure VitalQIP plugin settings"),),
             },
         ),
     ]
