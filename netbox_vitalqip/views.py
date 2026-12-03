@@ -352,6 +352,68 @@ def is_valid_ip(ip_str):
     return all(0 <= int(part) <= 255 for part in parts)
 
 
+def annotate_netbox_matches(networks):
+    """
+    Attach NetBox matches to each QIP network/subnet dict (in place):
+
+    - match_devices: devices with an interface IP inside the prefix (exact)
+    - match_named: devices whose name appears as a word in the QIP name (fuzzy)
+    - match_site: site whose name/slug equals the QIP name's leading capitals, e.g. "CHHa3c2 Vlan 957" -> CHH (fuzzy)
+    """
+    import ipaddress
+    import re
+
+    from dcim.models import Site
+
+    by_len = {}
+    for n in networks:
+        n["match_devices"], n["match_named"], n["match_site"] = [], [], None
+        try:
+            net = ipaddress.IPv4Network(n.get("prefix_str", ""), strict=False)
+        except ValueError:
+            continue
+        by_len.setdefault(net.prefixlen, {})[int(net.network_address)] = n
+    if not by_len:
+        return
+
+    # Exact: walk device interface IPs once and look each up per prefix length
+    seen = set()
+    ips = IPAddress.objects.filter(
+        assigned_object_type__app_label="dcim", assigned_object_type__model="interface", address__family=4
+    ).values_list("address", "interface__device_id", "interface__device__name")
+    for addr, dev_id, dev_name in ips:
+        if not dev_id:
+            continue
+        ip_int = int(addr.ip)
+        for plen, nets in by_len.items():
+            mask = (0xFFFFFFFF << (32 - plen)) & 0xFFFFFFFF
+            n = nets.get(ip_int & mask)
+            if n is not None and (id(n), dev_id) not in seen:
+                seen.add((id(n), dev_id))
+                n["match_devices"].append({"id": dev_id, "name": dev_name})
+
+    # Fuzzy: subnet-name words vs device short names; leading capitals vs site name/slug
+    short_names = {}
+    for dev_id, name in Device.objects.exclude(name__isnull=True).exclude(name="").values_list("id", "name"):
+        short_names.setdefault(name.lower().split(".")[0], []).append({"id": dev_id, "name": name})
+    sites = {}
+    for site in Site.objects.only("id", "name", "slug"):
+        sites.setdefault(site.name.upper(), site)
+        sites.setdefault(site.slug.upper(), site)
+    exact_ids = {}
+    for n in networks:
+        exact_ids = {d["id"] for d in n.get("match_devices", [])}
+        name = n.get("name") or ""
+        for tok in re.split(r"[\s_/,()]+", name.lower()):
+            if len(tok) >= 5:
+                for d in short_names.get(tok, []):
+                    if d["id"] not in exact_ids and d not in n["match_named"]:
+                        n["match_named"].append(d)
+        code = re.match(r"[A-Z]{2,6}", name)
+        if code:
+            n["match_site"] = sites.get(code.group(0))
+
+
 class PrefixImportPreviewView(generic.ObjectView):
     """Preview networks from VitalQIP to import as prefixes, or single IP lookup."""
 
@@ -441,6 +503,7 @@ class PrefixImportPreviewView(generic.ObjectView):
 
         new_networks.sort(key=_prefix_key)
         existing_networks.sort(key=_prefix_key)
+        annotate_netbox_matches(new_networks + existing_networks)
 
         context = {
             "pattern": pattern,

@@ -16,6 +16,11 @@ _menu = PluginMenu(
                     link_text="Import from QIP",
                     permissions=["ipam.add_ipaddress"],
                 ),
+                PluginMenuItem(
+                    link="plugins:netbox_vitalqip:mask_audit",
+                    link_text="IP Mask Audit",
+                    permissions=["ipam.view_ipaddress"],
+                ),
             ),
         ),
         (

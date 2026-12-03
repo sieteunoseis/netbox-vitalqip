@@ -1,0 +1,100 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+
+{% block title %}IP Mask Audit{% endblock %}
+
+{% block header %}
+<h1 class="ps-3 pt-2"><i class="mdi mdi-ip-network-outline"></i> IP Mask Audit</h1>
+{% endblock %}
+
+{% block content %}
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label" for="issue">Issue</label>
+                <select class="form-select" id="issue" name="issue">
+                    <option value="" {% if not issue %}selected{% endif %}>All issues ({{ total_mismatched }})</option>
+                    {% for value, label, count in issue_choices %}
+                    <option value="{{ value }}" {% if value == issue %}selected{% endif %}>{{ label }} ({{ count }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label" for="q">Search</label>
+                <input type="text" class="form-control" id="q" name="q" value="{{ q }}" placeholder="IP, DNS name, device, prefix description">
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-primary"><i class="mdi mdi-filter"></i> Filter</button>
+                {% if issue or q %}<a href="{% url 'plugins:netbox_vitalqip:mask_audit' %}" class="btn btn-outline-secondary">Clear</a>{% endif %}
+            </div>
+        </form>
+        <div class="text-muted small mt-3">
+            Compares each IP's mask with the most specific prefix that contains it (same VRF).
+            Checked {{ checked }} IPs: {{ total_mismatched }} mismatched, {{ unparented }} have no parent prefix (not listed).
+            "Fix" sets the IP's mask to that prefix's length and is offered only for host /32s inside a subnet and IPs wider than their subnet.
+            A narrower IP inside a bigger prefix (e.g. a /24 in a /20) or an IP held only by a container usually means the real subnet is missing: import it from VitalQIP instead.
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex align-items-center">
+        <h5 class="card-title mb-0">Mismatched IPs <span class="badge text-bg-warning ms-2">{{ rows|length }}</span></h5>
+    </div>
+    <div class="card-body p-0">
+        {% if rows %}
+        <form method="post" action="{% url 'plugins:netbox_vitalqip:mask_audit_fix' %}">
+            {% csrf_token %}
+            <input type="hidden" name="return_url" value="{{ request.get_full_path }}">
+            <div class="table-responsive">
+            <table class="table table-hover table-sm align-middle mb-0">
+                <thead><tr>
+                    {% if can_fix %}<th class="ps-3" style="width: 1%;"><input class="form-check-input" type="checkbox" id="select-all"></th>{% endif %}
+                    <th {% if not can_fix %}class="ps-3"{% endif %}>IP address</th><th>Assigned to</th><th>DNS name</th><th>Smallest parent prefix</th><th>Issue</th><th>Suggested</th>
+                </tr></thead>
+                <tbody>
+                {% for r in rows %}
+                <tr>
+                    {% if can_fix %}<td class="ps-3">{% if r.fixable %}<input class="form-check-input row-select" type="checkbox" name="ip_ids" value="{{ r.ip.pk }}">{% endif %}</td>{% endif %}
+                    <td {% if not can_fix %}class="ps-3"{% endif %}><a href="{% url 'ipam:ipaddress' pk=r.ip.pk %}">{{ r.ip.address }}</a>{% if r.ip.vrf %} <span class="text-muted small">({{ r.ip.vrf }})</span>{% endif %}</td>
+                    <td>{% if r.owner %}<a href="{{ r.owner.get_absolute_url }}">{{ r.owner }}</a> <span class="text-muted small">{{ r.interface }}</span>{% else %}<span class="text-muted">&mdash;</span>{% endif %}</td>
+                    <td>{{ r.ip.dns_name|placeholder }}</td>
+                    <td><a href="{{ r.parent.get_absolute_url }}">{{ r.parent.prefix }}</a> <span class="text-muted small">{{ r.parent.description|truncatechars:40 }}</span></td>
+                    <td>
+                        {% if r.fixable %}<span class="badge text-bg-warning">{{ r.issue_label }}</span>
+                        {% else %}<span class="badge text-bg-secondary">{{ r.issue_label }}</span>{% endif %}
+                    </td>
+                    <td>{% if r.fixable %}<code>{{ r.suggested }}</code>{% else %}<span class="text-muted">import subnet</span>{% endif %}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            </div>
+            {% if can_fix %}
+            <div class="d-flex justify-content-between align-items-center p-3 border-top">
+                <span class="text-muted small"><span id="selected-count">0</span> selected</span>
+                <button type="submit" class="btn btn-primary" id="fix-btn" disabled
+                        onclick="return confirm('Set the mask of the selected IP addresses to their parent prefix length?');">
+                    <i class="mdi mdi-wrench"></i> Fix Selected
+                </button>
+            </div>
+            {% endif %}
+        </form>
+        {% else %}
+        <div class="p-3 text-muted">No mismatched IP addresses{% if issue or q %} for this filter{% endif %}.</div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+(function() {
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('.row-select'));
+    var all = document.getElementById('select-all'), btn = document.getElementById('fix-btn'), cnt = document.getElementById('selected-count');
+    if (!btn) return;
+    function refresh() { var n = boxes.filter(function(b) { return b.checked; }).length; cnt.textContent = n; btn.disabled = n === 0; }
+    boxes.forEach(function(b) { b.addEventListener('change', refresh); });
+    if (all) all.addEventListener('change', function() { var on = this.checked; boxes.forEach(function(b) { b.checked = on; }); refresh(); });
+})();
+</script>
+{% endblock %}

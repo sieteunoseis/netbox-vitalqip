@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.2] - 2026-12-03
+
+### Added
+- **IP Mask Audit** page (IPAM menu): every NetBox IP whose mask differs from the most specific prefix containing it (same VRF), grouped as host /32 inside a subnet, IP wider than its subnet, IP narrower than its prefix (subnet probably missing) and container-only. "Fix Selected" sets the mask to the prefix length (needs `ipam.change_ipaddress`) and is offered only for the first two groups; the others point you to importing the subnet. Reads and writes NetBox only, never VitalQIP
+- Prefix import preview: "NetBox match" column per network/subnet — devices with an interface IP inside the prefix (green), devices whose name appears in the QIP name (yellow, fuzzy) and the site whose name/slug matches the QIP name's leading capitals, e.g. "CHHa3c2 …" → CHH (grey, fuzzy)
+
 ## [0.2.1] - 2026-12-03
 
 ### Fixed

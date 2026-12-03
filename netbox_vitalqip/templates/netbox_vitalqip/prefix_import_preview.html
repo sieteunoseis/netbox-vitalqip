@@ -176,6 +176,7 @@
                                     <th>Prefix</th>
                                     <th>Type</th>
                                     <th>Name (Description)</th>
+                                    <th>NetBox match</th>
                                     <th>Status</th>
                                 </tr>
                             </thead>
@@ -189,6 +190,12 @@
                                     <td><code>{{ network.prefix_str }}</code></td>
                                     <td>{% if network.kind == "subnet" %}<span class="badge text-bg-info">Subnet</span>{% else %}<span class="badge text-bg-secondary">Network</span>{% endif %}</td>
                                     <td>{{ network.name|default:"-" }}</td>
+                                    <td class="small">
+                                        {% for d in network.match_devices %}<a href="{% url 'dcim:device' pk=d.id %}" class="badge text-bg-success text-decoration-none me-1" title="Device has an IP in this prefix">{{ d.name }}</a>{% endfor %}
+                                        {% for d in network.match_named %}<a href="{% url 'dcim:device' pk=d.id %}" class="badge text-bg-warning text-decoration-none me-1" title="Device name appears in the QIP name">{{ d.name }}?</a>{% endfor %}
+                                        {% if network.match_site %}<a href="{% url 'dcim:site' pk=network.match_site.pk %}" class="badge text-bg-secondary text-decoration-none" title="Site code at the start of the QIP name">{{ network.match_site.name }}?</a>{% endif %}
+                                        {% if not network.match_devices and not network.match_named and not network.match_site %}<span class="text-muted">-</span>{% endif %}
+                                    </td>
                                     <td>
                                         {% if "DISCONNECTED" in network.name|upper %}
                                         <span class="badge text-bg-warning">Disconnected</span>
@@ -232,6 +239,7 @@
                             <tr>
                                 <th>Prefix</th>
                                 <th>Name in QIP</th>
+                                <th>NetBox match</th>
                                 <th>Status</th>
                             </tr>
                         </thead>
@@ -243,6 +251,12 @@
                                     <span class="badge text-bg-info ms-2">Exists</span>
                                 </td>
                                 <td>{{ network.name|default:"-" }}</td>
+                                <td class="small">
+                                    {% for d in network.match_devices %}<a href="{% url 'dcim:device' pk=d.id %}" class="badge text-bg-success text-decoration-none me-1" title="Device has an IP in this prefix">{{ d.name }}</a>{% endfor %}
+                                    {% for d in network.match_named %}<a href="{% url 'dcim:device' pk=d.id %}" class="badge text-bg-warning text-decoration-none me-1" title="Device name appears in the QIP name">{{ d.name }}?</a>{% endfor %}
+                                    {% if network.match_site %}<a href="{% url 'dcim:site' pk=network.match_site.pk %}" class="badge text-bg-secondary text-decoration-none" title="Site code at the start of the QIP name">{{ network.match_site.name }}?</a>{% endif %}
+                                    {% if not network.match_devices and not network.match_named and not network.match_site %}<span class="text-muted">-</span>{% endif %}
+                                </td>
                                 <td>
                                     {% if "DISCONNECTED" in network.name|upper %}
                                     <span class="badge text-bg-warning">Disconnected</span>
