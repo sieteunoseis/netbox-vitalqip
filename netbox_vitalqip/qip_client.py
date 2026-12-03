@@ -111,7 +111,7 @@ Options = UnsafeLegacyRenegotiation
             env = os.environ.copy()
             env["OPENSSL_CONF"] = openssl_conf
 
-            result = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=self.timeout + 30)
+            result = self._run(cmd, capture_output=True, text=True, env=env, timeout=self.timeout + 30)
 
             if result.returncode == 0 and result.stdout:
                 try:
@@ -130,6 +130,36 @@ Options = UnsafeLegacyRenegotiation
         except Exception as e:
             logger.error(f"VitalQIP request failed: {e}")
             return {"error": str(e)}
+
+    @staticmethod
+    def _access_denied(result) -> bool:
+        """True when QIP rejected the session token (it can expire before our cached copy does)."""
+        try:
+            data = json.loads(result.stdout or "")
+        except (ValueError, TypeError):
+            return False
+        err = str(data.get("error", "")) if isinstance(data, dict) else ""
+        return "denied" in err.lower() or "unauthor" in err.lower()
+
+    def _run(self, cmd, **kwargs):
+        """Run a QIP curl command; on "Access denied", log in again once and retry with the new token."""
+        result = subprocess.run(cmd, **kwargs)
+        has_token = any(isinstance(c, str) and c.startswith("Authentication: Token ") for c in cmd)
+        if has_token and self._access_denied(result):
+            logger.info("VitalQIP token rejected; logging in again")
+            cache.delete(f"qip_auth_{self.username}")
+            token = self._login()
+            if token:
+                cmd = [
+                    (
+                        f"Authentication: Token {token}"
+                        if isinstance(c, str) and c.startswith("Authentication: Token ")
+                        else c
+                    )
+                    for c in cmd
+                ]
+                result = subprocess.run(cmd, **kwargs)
+        return result
 
     def _login(self) -> Optional[str]:
         """
@@ -176,7 +206,7 @@ Options = UnsafeLegacyRenegotiation
             env = os.environ.copy()
             env["OPENSSL_CONF"] = openssl_conf
 
-            result = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=self.timeout + 30)
+            result = self._run(cmd, capture_output=True, text=True, env=env, timeout=self.timeout + 30)
 
             if result.returncode == 0:
                 # Parse headers for Authentication token
@@ -257,7 +287,7 @@ Options = UnsafeLegacyRenegotiation
             env = os.environ.copy()
             env["OPENSSL_CONF"] = openssl_conf
 
-            result = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=self.timeout + 30)
+            result = self._run(cmd, capture_output=True, text=True, env=env, timeout=self.timeout + 30)
 
             if result.returncode == 0 and result.stdout:
                 try:
@@ -319,7 +349,7 @@ Options = UnsafeLegacyRenegotiation
             env = os.environ.copy()
             env["OPENSSL_CONF"] = openssl_conf
 
-            result = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=self.timeout + 30)
+            result = self._run(cmd, capture_output=True, text=True, env=env, timeout=self.timeout + 30)
 
             if result.returncode == 0 and result.stdout:
                 try:
@@ -390,7 +420,7 @@ Options = UnsafeLegacyRenegotiation
             env = os.environ.copy()
             env["OPENSSL_CONF"] = openssl_conf
 
-            result = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
+            result = self._run(cmd, capture_output=True, text=True, env=env, timeout=120)
 
             if result.returncode == 0 and result.stdout:
                 try:
@@ -450,7 +480,7 @@ Options = UnsafeLegacyRenegotiation
             env = os.environ.copy()
             env["OPENSSL_CONF"] = openssl_conf
 
-            result = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=self.timeout + 30)
+            result = self._run(cmd, capture_output=True, text=True, env=env, timeout=self.timeout + 30)
 
             if result.returncode == 0 and result.stdout:
                 try:
@@ -510,7 +540,7 @@ Options = UnsafeLegacyRenegotiation
             env = os.environ.copy()
             env["OPENSSL_CONF"] = openssl_conf
 
-            result = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
+            result = self._run(cmd, capture_output=True, text=True, env=env, timeout=120)
 
             if result.returncode == 0 and result.stdout:
                 try:
@@ -569,7 +599,7 @@ Options = UnsafeLegacyRenegotiation
         try:
             env = os.environ.copy()
             env["OPENSSL_CONF"] = self._get_openssl_conf_path()
-            result = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
+            result = self._run(cmd, capture_output=True, text=True, env=env, timeout=120)
             if result.returncode != 0 or not result.stdout:
                 return []
             data = json.loads(result.stdout)
@@ -577,8 +607,12 @@ Options = UnsafeLegacyRenegotiation
             logger.error(f"Error getting subnets for {address_pattern}: {e}")
             return []
 
+        if not isinstance(data, dict) or "list" not in data:
+            logger.warning(f"VitalQIP subnet search for {address_pattern} failed: {str(data)[:200]}")
+            return []
+
         subnets = []
-        for row in data.get("list", []) if isinstance(data, dict) else []:
+        for row in data["list"]:
             address = row.get("subnetAddress")
             mask = row.get("subnetMask")
             if not address or not mask:

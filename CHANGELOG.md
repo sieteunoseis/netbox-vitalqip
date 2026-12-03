@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.3] - 2026-12-03
+
+### Fixed
+- VitalQIP sessions can expire before the plugin's 10-minute token cache; every QIP call now logs in again and retries once on "Access denied" instead of silently returning nothing (prefix search showed "No networks or subnets found" for a subnet that exists)
+- A failed subnet search is no longer cached as an empty result for 5 minutes
+
 ## [0.2.2] - 2026-12-03
 
 ### Added
