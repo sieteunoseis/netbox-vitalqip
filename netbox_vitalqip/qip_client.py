@@ -487,7 +487,8 @@ Options = UnsafeLegacyRenegotiation
         if not token:
             return []
 
-        url = f"{self.base_url}/v1/{self.organization}/v4network.json?address={address_pattern}"
+        # QIP returns 25 rows unless pageSize is given
+        url = f"{self.base_url}/v1/{self.organization}/v4network.json?address={address_pattern}&pageSize=5000"
 
         openssl_conf = self._get_openssl_conf_path()
 
@@ -526,6 +527,77 @@ Options = UnsafeLegacyRenegotiation
         except Exception as e:
             logger.error(f"Error getting networks for {address_pattern}: {e}")
             return []
+
+    def get_subnets(self, address_pattern: str) -> list:
+        """
+        Get subnets whose address matches a pattern (e.g. "10.127.255.*").
+
+        Networks are the large QIP blocks (10.127.0.0/16); the subnets inside them
+        (10.127.255.0/24) are separate objects, so a network search alone misses them.
+        Broad patterns are slow (10.127.* ~20s for ~500 subnets; 10.* times out).
+
+        Returns:
+            list: subnet dicts normalized to the network shape:
+                  address, maskLength, name, networkAddress, kind="subnet"
+        """
+        import ipaddress
+
+        cache_key = f"qip_subnets_{address_pattern}"
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        token = self._login()
+        if not token:
+            return []
+
+        url = f"{self.base_url}/v1/{self.organization}/v4subnet.json?address={address_pattern}&pageSize=5000"
+        cmd = [
+            "curl",
+            "-sk",
+            "--max-time",
+            "90",
+            "-X",
+            "GET",
+            "-H",
+            "Content-Type: application/json",
+            "-H",
+            f"Authentication: Token {token}",
+            url,
+        ]
+
+        try:
+            env = os.environ.copy()
+            env["OPENSSL_CONF"] = self._get_openssl_conf_path()
+            result = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
+            if result.returncode != 0 or not result.stdout:
+                return []
+            data = json.loads(result.stdout)
+        except Exception as e:
+            logger.error(f"Error getting subnets for {address_pattern}: {e}")
+            return []
+
+        subnets = []
+        for row in data.get("list", []) if isinstance(data, dict) else []:
+            address = row.get("subnetAddress")
+            mask = row.get("subnetMask")
+            if not address or not mask:
+                continue
+            try:
+                mask_length = ipaddress.IPv4Network(f"0.0.0.0/{mask}").prefixlen
+            except ValueError:
+                continue
+            subnets.append(
+                {
+                    "address": address,
+                    "maskLength": mask_length,
+                    "name": row.get("subnetName") or "",
+                    "networkAddress": row.get("networkAddress"),
+                    "kind": "subnet",
+                }
+            )
+        cache.set(cache_key, subnets, self.cache_timeout)
+        return subnets
 
 
 def get_client() -> Optional[QIPClient]:

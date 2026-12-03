@@ -383,13 +383,24 @@ class PrefixImportPreviewView(generic.ObjectView):
             }
             return render(request, self.template_name, context)
 
-        # Get networks from QIP matching the pattern
-        qip_networks = client.get_networks(pattern)
+        # Get networks from QIP matching the pattern, plus the subnets inside them.
+        # Subnet search is slow for broad patterns, so it needs at least two fixed octets.
+        qip_networks = [dict(n, kind="network") for n in client.get_networks(pattern)]
+        fixed_octets = len([o for o in pattern.split(".") if o and o != "*"])
+        subnets_searched = fixed_octets >= 2
+        if subnets_searched:
+            seen = {(n.get("address"), n.get("maskLength")) for n in qip_networks}
+            qip_networks += [s for s in client.get_subnets(pattern) if (s["address"], s["maskLength"]) not in seen]
 
         if not qip_networks:
+            hint = (
+                ""
+                if subnets_searched
+                else " (subnets are only searched when two or more octets are given, e.g. 10.127.*)"
+            )
             context = {
                 "pattern": pattern,
-                "error": f"No networks found in VitalQIP matching '{pattern}'",
+                "error": f"No networks or subnets found in VitalQIP matching '{pattern}'{hint}",
             }
             return render(request, self.template_name, context)
 
@@ -418,9 +429,18 @@ class PrefixImportPreviewView(generic.ObjectView):
             else:
                 new_networks.append(network)
 
-        # Sort by prefix for easier viewing
-        new_networks.sort(key=lambda x: x.get("prefix_str", ""))
-        existing_networks.sort(key=lambda x: x.get("prefix_str", ""))
+        # Sort numerically by prefix, networks before the subnets inside them
+        def _prefix_key(n):
+            import ipaddress
+
+            try:
+                net = ipaddress.IPv4Network(n.get("prefix_str", ""), strict=False)
+                return (int(net.network_address), net.prefixlen)
+            except ValueError:
+                return (0, 0)
+
+        new_networks.sort(key=_prefix_key)
+        existing_networks.sort(key=_prefix_key)
 
         context = {
             "pattern": pattern,
@@ -431,6 +451,7 @@ class PrefixImportPreviewView(generic.ObjectView):
             "new_count": len(new_networks),
             "existing_count": len(existing_networks),
             "total_count": len(qip_networks),
+            "subnets_searched": subnets_searched,
         }
 
         return render(request, self.template_name, context)
