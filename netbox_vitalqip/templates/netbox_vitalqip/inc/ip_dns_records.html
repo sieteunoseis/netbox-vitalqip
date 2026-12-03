@@ -1,0 +1,13 @@
+{% load helpers %}
+<div class="card">
+    <h2 class="card-header">DNS records <span class="badge text-bg-secondary ms-1">{{ records|length }}</span></h2>
+    <table class="table table-hover">
+        {% for r in records %}
+        <tr>
+            <td><a href="{{ r.get_absolute_url }}">{{ r.name }}</a></td>
+            <td>{% badge r.get_rr_type_display bg_color=r.get_rr_type_color %}</td>
+            <td class="text-muted small">{{ r.target }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+</div>

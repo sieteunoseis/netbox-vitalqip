@@ -9,8 +9,8 @@ import json
 import logging
 import os
 import subprocess
-import tempfile
 from typing import Optional
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.core.cache import cache
@@ -557,6 +557,29 @@ Options = UnsafeLegacyRenegotiation
         except Exception as e:
             logger.error(f"Error getting networks for {address_pattern}: {e}")
             return []
+
+    def get_zone_records(self, zone: str, page_size: int = 20000) -> Optional[list]:
+        """
+        All resource records of a DNS zone (rr.json, type ZONE; the parameter names differ from the ones used to
+        write records). Returns None if QIP cannot be read, so callers never mistake a failure for an empty zone.
+        """
+        token = self._login()
+        if not token:
+            return None
+        query = urlencode({"name": zone, "type": "ZONE", "getDefaultRRs": "false", "pageSize": page_size})
+        data = self._make_curl_request(
+            f"{self.base_url}/v1/{self.organization}/rr.json?{query}",
+            headers={"Authentication": f"Token {token}"},
+        )
+        if not isinstance(data, dict) or "error" in data or not isinstance(data.get("list"), list):
+            logger.error(
+                f"Could not read records of zone {zone}: {data.get('error') if isinstance(data, dict) else data}"
+            )
+            return None
+        if len(data["list"]) >= page_size:
+            logger.error(f"Zone {zone} has more than {page_size} records; refusing a partial sync")
+            return None
+        return data["list"]
 
     def get_subnets(self, address_pattern: str) -> list:
         """

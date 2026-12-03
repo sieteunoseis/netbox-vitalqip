@@ -478,7 +478,6 @@ class PrefixImportPreviewView(generic.ObjectView):
         for network in qip_networks:
             address = network.get("address", "")
             mask_length = network.get("maskLength", 24)
-            name = network.get("name", "")
 
             if not address:
                 continue
@@ -766,3 +765,26 @@ if ENDPOINTS_PLUGIN_INSTALLED:
                     request=request,
                 )
             )
+
+
+class DnsSyncNowView(LoginRequiredMixin, PermissionRequiredMixin, View):
+    """POST: queue a DNS sync from VitalQIP now (runs on the background worker)."""
+
+    permission_required = (
+        "netbox_vitalqip.add_dnsrecord",
+        "netbox_vitalqip.change_dnsrecord",
+        "netbox_vitalqip.delete_dnsrecord",
+    )
+
+    def post(self, request):
+        from django.contrib import messages
+
+        from .jobs import DnsSyncJob
+
+        zones = settings.PLUGINS_CONFIG.get("netbox_vitalqip", {}).get("dns_zones") or []
+        if not zones:
+            messages.warning(request, 'No DNS zones configured (PLUGINS_CONFIG["netbox_vitalqip"]["dns_zones"]).')
+        else:
+            job = DnsSyncJob.enqueue(user=request.user)
+            messages.success(request, f"DNS sync of {', '.join(zones)} queued (job {job.pk}).")
+        return redirect("plugins:netbox_vitalqip:dnsrecord_list")

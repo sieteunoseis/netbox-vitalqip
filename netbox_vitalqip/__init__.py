@@ -9,7 +9,7 @@ import logging
 
 from netbox.plugins import PluginConfig
 
-__version__ = "0.2.3"
+__version__ = "0.3.0"
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ class VitalQIPConfig(PluginConfig):
     author = "Jeremy Worden"
     author_email = "jeremy.worden@gmail.com"
     base_url = "vitalqip"
-    min_version = "4.0.0"
+    min_version = "4.7.6"
 
     # Required settings - plugin won't load without these
     required_settings = []
@@ -40,11 +40,16 @@ class VitalQIPConfig(PluginConfig):
         "timeout": 30,  # API timeout in seconds
         "cache_timeout": 300,  # Cache data for 5 minutes (QIP is slower)
         "verify_ssl": False,  # SSL verification (False for legacy VitalQIP)
+        "dns_zones": [],  # DNS zones synced into DNS records, e.g. ["example.com"]; empty = no sync
+        "dns_sync_interval": 60,  # minutes between scheduled syncs; 0 = only "Sync now"
+        "dns_sync_user": "",  # username the scheduled sync's changes are logged as (empty = not change-logged)
     }
 
     def ready(self):
         """Register endpoint view if netbox_endpoints is available."""
         super().ready()
+        from . import jobs  # noqa: F401  (registers the scheduled DNS sync)
+
         self._register_endpoint_views()
 
     def _register_endpoint_views(self):

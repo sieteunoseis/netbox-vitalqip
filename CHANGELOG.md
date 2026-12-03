@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] - 2026-12-03
+
+### Added
+- **DNS Records** (IPAM menu): `DnsRecord` model synced read-only from VitalQIP for the zones in `dns_zones`, keyed on QIP's record ID; created/updated/deleted to match QIP and change-logged as `dns_sync_user`. IP links are only added, never removed, so hand-made links survive
+- Scheduled background job "VitalQIP DNS sync" every `dns_sync_interval` minutes (0 = manual only) plus a **Sync now** button
+- DNS records list/detail views, filters, global search, REST API (`dns-records/`) and a DNS records panel on IP address pages
+- Migration 0003 (`DnsRecord`)
+
+### Changed
+- `min_version` 4.7.6
+
 ## [0.2.3] - 2026-12-03
 
 ### Fixed

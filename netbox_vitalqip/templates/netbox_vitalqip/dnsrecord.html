@@ -1,0 +1,69 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+
+{% block content %}
+<div class="row">
+    <div class="col col-12 col-xl-6">
+        <div class="card">
+            <h2 class="card-header">DNS record <span class="badge text-bg-secondary ms-1">from VitalQIP</span></h2>
+            <table class="table table-hover attr-table">
+                <tr><th scope="row">Name</th><td><code>{{ object.name }}</code></td></tr>
+                <tr><th scope="row">Type</th><td>{% badge object.get_rr_type_display bg_color=object.get_rr_type_color %}</td></tr>
+                <tr><th scope="row">Data</th><td><code>{{ object.value|default:"&mdash;" }}</code></td></tr>
+                <tr><th scope="row">Target</th><td>{{ object.target|default:"&mdash;" }}</td></tr>
+                <tr><th scope="row">Zone</th><td>{{ object.zone }}</td></tr>
+                <tr><th scope="row">TTL</th><td>{% if object.ttl is not None and object.ttl >= 0 %}{{ object.ttl }}{% else %}<span class="text-muted">zone default</span>{% endif %}</td></tr>
+                <tr><th scope="row">Publishing</th><td>{{ object.publishing|default:"&mdash;" }}</td></tr>
+                <tr><th scope="row">QIP record ID</th><td>{{ object.qip_id|default:"&mdash;" }}</td></tr>
+                <tr><th scope="row">Last synced</th><td>{{ object.last_synced|isodatetime|placeholder }}</td></tr>
+                <tr><th scope="row">Description</th><td>{{ object.description|placeholder }}</td></tr>
+            </table>
+        </div>
+        {% if same_name %}
+        <div class="card">
+            <h2 class="card-header">Other records of {{ object.name }}</h2>
+            <table class="table table-hover">
+                {% for r in same_name %}
+                <tr><td>{% badge r.get_rr_type_display bg_color=r.get_rr_type_color %}</td><td><a href="{{ r.get_absolute_url }}"><code>{{ r.value }}</code></a></td></tr>
+                {% endfor %}
+            </table>
+        </div>
+        {% endif %}
+        {% include 'inc/panels/tags.html' %}
+        {% include 'inc/panels/comments.html' %}
+    </div>
+    <div class="col col-12 col-xl-6">
+        <div class="card">
+            <h2 class="card-header">Points at</h2>
+            {% if ip_addresses %}
+            <table class="table table-hover">
+                <thead><tr><th>Address</th><th>DNS name</th><th>Role</th><th>VRF</th></tr></thead>
+                {% for ip in ip_addresses %}
+                <tr><td><a href="{{ ip.get_absolute_url }}">{{ ip.address }}</a></td><td>{{ ip.dns_name|placeholder }}</td><td>{{ ip.get_role_display|placeholder }}</td><td>{{ ip.vrf|placeholder }}</td></tr>
+                {% endfor %}
+            </table>
+            {% else %}
+            <div class="card-body text-muted">No IP addresses linked.</div>
+            {% endif %}
+        </div>
+        {% if unlinked_matches %}
+        <div class="card">
+            <h2 class="card-header">Matching IP addresses not linked yet</h2>
+            <table class="table table-hover">
+                {% for ip in unlinked_matches %}
+                <tr><td><a href="{{ ip.get_absolute_url }}">{{ ip.address }}</a></td><td>{{ ip.dns_name|placeholder }}</td></tr>
+                {% endfor %}
+            </table>
+            {% if perms.netbox_vitalqip.change_dnsrecord %}
+            <div class="card-footer text-end">
+                <form method="post" action="{% url 'plugins:netbox_vitalqip:dnsrecord_link_ips' pk=object.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="mdi mdi-link-variant"></i> Link matching IP addresses</button>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

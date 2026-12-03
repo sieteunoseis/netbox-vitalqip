@@ -12,6 +12,11 @@ _menu = PluginMenu(
             "IPAM",
             (
                 PluginMenuItem(
+                    link="plugins:netbox_vitalqip:dnsrecord_list",
+                    link_text="DNS Records",
+                    permissions=["netbox_vitalqip.view_dnsrecord"],
+                ),
+                PluginMenuItem(
                     link="plugins:netbox_vitalqip:prefix_import",
                     link_text="Import from QIP",
                     permissions=["ipam.add_ipaddress"],
